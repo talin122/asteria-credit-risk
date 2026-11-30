@@ -1,0 +1,7 @@
+,CV_AUC_mean,CV_AUC_std,OOF_AUC,Gini,OOF_PR_AUC,OOF_KS,best_params
+Dummy (prior),0.5,0.0,0.5,0.0,0.08074074074074074,0,{}
+Logistic Regression,0.7694296461716654,0.009755684351771711,0.7693754551116663,0.5388592923433309,0.23618422731342562,0.4205153250190361,"{'class_weight': None, 'C': 0.003}"
+Random Forest,0.764174698391975,0.01076969940029199,0.76407802462131,0.5283493967839501,0.24437562063892876,0.39860481706821216,"{'n_estimators': 400, 'min_samples_leaf': 25, 'max_features': 0.05, 'max_depth': 20, 'class_weight': None}"
+HistGradientBoosting,0.7651081075296403,0.008977934968841802,0.7636000707386762,0.5302162150592806,0.23900301682721656,0.4112070208251705,"{'min_samples_leaf': 100, 'max_leaf_nodes': 31, 'max_features': 1.0, 'learning_rate': 0.03, 'l2_regularization': 0}"
+LightGBM,0.7747208301351034,0.007416440331483515,0.7745737486508365,0.5494416602702068,0.2523756882185383,0.42278811109714715,"{'colsample_bytree': np.float64(0.356), 'learning_rate': 0.01, 'max_depth': 6, 'min_child_samples': 100, 'min_split_gain': 0, 'num_leaves': 7, 'reg_alpha': np.float64(0.0042), 'reg_lambda': np.float64(0.0378), 'scale_pos_weight': 3.4, 'subsample': np.float64(0.7837)}"
+XGBoost,0.7754633736667031,0.008866696156401392,0.7756121020891705,0.5509267473334063,0.2552962043236272,0.42044417050469807,"{'colsample_bytree': np.float64(0.1907), 'gamma': 0.5, 'learning_rate': 0.02, 'max_depth': 3, 'min_child_weight': 25, 'reg_alpha': np.float64(2.8341), 'reg_lambda': np.float64(4.8113), 'scale_pos_weight': 2, 'subsample': np.float64(0.6382)}"

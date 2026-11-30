@@ -1,0 +1,18 @@
+{
+  "early_stopping": 100,
+  "dedup_previous": false,
+  "more_tuning": false,
+  "use_recency": false,
+  "te_cols": {
+    "logreg": null,
+    "lgbm": null
+  },
+  "n_seeds": {
+    "lgbm": 1,
+    "xgb": 3
+  },
+  "blend_oof_auc_baseline": 0.7788290716091639,
+  "blend_oof_auc_improved": 0.7791014744231864,
+  "gender_proxy_auc": 0.890304012054743,
+  "age_removal_cost": -0.001480294267635407
+}

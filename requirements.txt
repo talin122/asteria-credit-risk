@@ -1,0 +1,16 @@
+# Exact versions the project was developed, run and tested with (Python 3.14.6).
+# Minimum versions matter: the code uses LightGBM's eval_X/eval_y API, sklearn's TargetEncoder
+# with a CV splitter (>= 1.9) and pandas 3 string dtypes.
+pandas==3.0.3
+numpy==2.4.6
+scikit-learn==1.9.0
+lightgbm==4.7.0
+xgboost==3.4.1
+scipy==1.18.0
+matplotlib==3.11.0
+seaborn==0.13.2
+pyarrow==23.0.1
+joblib==1.5.3
+nbformat==5.10.4
+jupyter
+pytest==9.0.3

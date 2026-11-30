@@ -1,0 +1,54 @@
+{
+  "selection": "filter + perm top 150",
+  "n_features": 150,
+  "recipe": {
+    "Logistic Regression": 0.4,
+    "LightGBM": 0.1,
+    "XGBoost": 0.3,
+    "HistGradientBoosting": 0.2
+  },
+  "params": {
+    "Logistic Regression": {
+      "class_weight": null,
+      "C": 0.003
+    },
+    "LightGBM": {
+      "colsample_bytree": 0.35599706536604936,
+      "learning_rate": 0.01,
+      "max_depth": 6,
+      "min_child_samples": 100,
+      "min_split_gain": 0,
+      "num_leaves": 7,
+      "reg_alpha": 0.004207988669606638,
+      "reg_lambda": 0.037758875456826865,
+      "scale_pos_weight": 3.4,
+      "subsample": 0.7836995567863468
+    },
+    "XGBoost": {
+      "colsample_bytree": 0.1907245584537497,
+      "gamma": 0.5,
+      "learning_rate": 0.02,
+      "max_depth": 3,
+      "min_child_weight": 25,
+      "reg_alpha": 2.8340904295147746,
+      "reg_lambda": 4.811305657362579,
+      "scale_pos_weight": 2,
+      "subsample": 0.6381640465961645
+    },
+    "HistGradientBoosting": {
+      "min_samples_leaf": 100,
+      "max_leaf_nodes": 31,
+      "max_features": 1.0,
+      "learning_rate": 0.03,
+      "l2_regularization": 0
+    }
+  },
+  "holdout": {
+    "ROC_AUC": 0.7782,
+    "Gini": 0.5563,
+    "PR_AUC": 0.2802,
+    "KS": 0.4373,
+    "Brier": 0.0661,
+    "Brier_baseline": 0.0742
+  }
+}

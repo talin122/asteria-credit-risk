@@ -1,0 +1,17 @@
+# --- Data: course-provided raw data and anything derived from it at applicant level ---
+data/processed/asteria_student_data/
+data/processed/*.parquet
+
+# --- Python / Jupyter ---
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+
+# --- Run logs ---
+outputs/*.log
+
+# --- OS / editor ---
+.DS_Store
+.vscode/
+.idea/
