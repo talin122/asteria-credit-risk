@@ -2,10 +2,13 @@
 
 Prototype probability-of-default (PD) model. It predicts `TARGET` (payment difficulties on a new loan) for 3,000 new applicants, using the application form plus six tables of past loans and credit-bureau history.
 
+**Documentation:** [Model card](MODEL_CARD.md) (intended use, performance with confidence intervals, fairness, limitations, monitoring) · [Licence](LICENSE) (MIT; the course dataset isn't included or covered)
+
 ## Project layout
 
 ```
 asteria-credit-risk/
+├── README.md, MODEL_CARD.md, LICENSE, requirements.txt
 ├── src/
 │   ├── config.py        paths & constants (raw data in data/processed/asteria_student_data; override via ASTERIA_DATA_DIR)
 │   ├── features.py      stateless cleaning + feature engineering (same code for dev & eval)
