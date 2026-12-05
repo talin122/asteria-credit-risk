@@ -50,5 +50,33 @@
     "KS": 0.4373,
     "Brier": 0.0661,
     "Brier_baseline": 0.0742
+  },
+  "submission": {
+    "target": "predicted class (1 = repayment difficulty, 0 = otherwise)",
+    "cutoff_rule": "F1-optimal on calibrated OOF predictions (all 27,000 dev rows)",
+    "cutoff": 0.147954,
+    "n_eval": 3000,
+    "n_predicted_1": 455,
+    "share_predicted_1": 0.1517,
+    "dev_oof_at_cutoff": {
+      "declined": 0.1541,
+      "precision": 0.2557,
+      "recall": 0.4881,
+      "F1": 0.3356,
+      "F2": 0.413
+    },
+    "holdout_at_cutoff": {
+      "declined": 0.1506,
+      "accuracy": 0.8457,
+      "precision": 0.2558,
+      "recall": 0.4771,
+      "F1": 0.3331,
+      "F2": 0.4067,
+      "MCC": 0.2706
+    },
+    "cutoff_bootstrap_90": [
+      0.1329,
+      0.1703
+    ]
   }
 }

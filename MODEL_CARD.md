@@ -3,12 +3,12 @@
 ## Model details
 | | |
 |---|---|
-| **Type** | Binary classifier giving a calibrated **probability of default (PD)** |
+| **Type** | Binary classifier: calibrated **probability of default (PD)**, converted to a predicted class with a cut-off |
 | **Architecture** | Probability blend of classical ML models: 0.4 Logistic Regression + 0.3 XGBoost + 0.2 HistGradientBoosting + 0.1 LightGBM, each a 5-fold bag, followed by Platt calibration |
 | **Inputs** | 150 features per applicant, selected from 407 engineered features (application form, previous loans, POS/cash and credit-card balances, instalment payments, credit-bureau history) |
-| **Output** | `TARGET` ∈ [0, 1]: probability of payment difficulties (late by more than X days on at least one of the first Y instalments) |
+| **Output** | `TARGET` ∈ {0, 1}: predicted class, 1 = payment difficulties (late by more than X days on at least one of the first Y instalments), set by PD ≥ 0.148 (F1-optimal on out-of-fold predictions). The calibrated PD is also provided (`predictions_proba.csv`) |
 | **Status** | **Prototype** for coursework. Not validated for production lending decisions |
-| **Code** | `src/` (cleaning, features, modelling), `notebooks/` (analysis), `tests/` (133 tests) |
+| **Code** | `src/` (cleaning, features, modelling), `notebooks/` (analysis), `tests/` (136 tests) |
 
 ## Intended use
 - **Intended:** ranking and scoring new loan applicants by default risk, to support (not replace) a human credit decision; risk-based pricing or limit-setting using the calibrated PD.
@@ -16,7 +16,7 @@
 
 ## Training and evaluation data
 - **Development:** 27,000 labelled applicants (8.07% default rate), split 80/20 (stratified, seed 42) into training (21,600) and a hold-out (5,400).
-- **Scoring:** 3,000 unlabelled applicants (`outputs/predictions.csv`).
+- **Scoring:** 3,000 unlabelled applicants. `outputs/predictions.csv` holds the predicted class (455 predicted 1, 15.2%); `outputs/predictions_proba.csv` holds the calibrated PD.
 - **Data quality:** placeholder values (`365243`), impossible and future dates, split instalment payments, duplicate previous applications and other issues were cleaned with fixed, tested rules (see notebook 01 and `src/features.py`).
 - **Dev vs eval drift:** none detected (adversarial AUC 0.513 on the model's 150 features; PSI of the score distribution 0.005).
 
@@ -38,6 +38,8 @@ The same recipe scores 0.781 OOF AUC when refit on all 27,000 rows. Mean predict
 | Decline riskiest 10% | 9.7% | 88.3% | 31.3% | 37.6% | 0.342 | 0.362 |
 | F1-optimal (PD ≥ 0.17) | 11.8% | 87.2% | 29.9% | 43.8% | **0.356** | 0.401 |
 | F2-optimal (PD ≥ 0.086) | 29.6% | 73.5% | 18.9% | 69.3% | 0.297 | **0.452** |
+
+**Submitted cut-off (PD ≥ 0.148).** Re-derived with the F1 rule on the final model's out-of-fold predictions (all 27,000 rows). The F1 curve is flat between PD 0.13 and 0.18 (bootstrap 90% range of the cut-off 0.133–0.170), so 0.148 and the training-split value 0.17 (at the edge of that range) give practically the same out-of-fold F1; choosing 0.17 because it scores better on the hold-out would be selecting on the hold-out. Expected quality of the submitted labels (hold-out): 15.1% flagged, accuracy 84.6%, precision 25.6%, recall 47.7%, **F1 0.333**, F2 0.407.
 
 Accuracy is not a meaningful headline metric: approving everyone is 91.9% accurate. The cut-off is a business choice that depends on the cost of a default compared with a declined good customer.
 
@@ -66,4 +68,4 @@ Accuracy is not a meaningful headline metric: approving everyone is 91.9% accura
 - Re-check the decline policy against realised losses.
 
 ## Reproducibility
-Deterministic (fixed seeds, pinned package versions). A from-scratch run (empty `outputs/`) reproduces `outputs/predictions.csv` byte for byte, and all 133 tests pass. See the README for run instructions.
+Deterministic (fixed seeds, pinned package versions). A from-scratch run (empty `outputs/`) reproduces `outputs/predictions.csv` byte for byte, and all 136 tests pass. See the README for run instructions.

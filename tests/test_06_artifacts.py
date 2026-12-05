@@ -26,12 +26,58 @@ def test_notebook_fully_executed_without_errors(nb):
 
 
 def test_submission_format():
+    """Brief: exactly two columns with a header and no index, in template order;
+    TARGET is the predicted class, 1 = repayment difficulty and 0 otherwise."""
     sub, tmpl = pd.read_csv(OUT / "predictions.csv"), pd.read_csv(C.TEMPLATE_PATH)
-    assert list(sub.columns) == ["SK_ID_CURR", "TARGET"]
+    assert list(sub.columns) == ["SK_ID_CURR", "TARGET"] == list(tmpl.columns)
     assert (sub.SK_ID_CURR.values == tmpl.SK_ID_CURR.values).all()
-    assert sub.TARGET.notna().all() and sub.TARGET.between(0, 1).all()
-    assert sub.TARGET.nunique() > 2900, "predictions look degenerate"
-    assert 0.06 < sub.TARGET.mean() < 0.10
+    assert sub.TARGET.dtype.kind == "i", "TARGET must be written as integers 0/1, not floats"
+    assert set(sub.TARGET.unique()) == {0, 1}, "TARGET must be a binary class label"
+    assert 0.05 < sub.TARGET.mean() < 0.25, "share predicted 1 is implausible for an F1-optimal cut-off"
+    first_line = (OUT / "predictions.csv").read_text().splitlines()[0]
+    assert first_line == "SK_ID_CURR,TARGET", "header must be exactly the two columns (no index column)"
+
+
+def test_probability_file_is_separate_and_consistent():
+    """Calibrated PDs are kept in a supporting file; the submission labels are PD >= cut-off."""
+    sub = pd.read_csv(OUT / "predictions.csv")
+    proba = pd.read_csv(OUT / "predictions_proba.csv")
+    art = joblib.load(OUT / "final_model.joblib")
+    assert list(proba.columns) == ["SK_ID_CURR", "PD"]
+    assert (proba.SK_ID_CURR.values == sub.SK_ID_CURR.values).all()
+    assert proba.PD.between(0, 1).all() and proba.PD.nunique() > 2900, "probabilities look degenerate"
+    assert 0.06 < proba.PD.mean() < 0.10, "calibrated mean PD should be near the 8% default rate"
+    assert ((proba.PD >= art["cutoff"]).astype(int).values == sub.TARGET.values).all()
+
+
+def test_cutoff_recorded_and_consistent():
+    """The cut-off is stored with the model and summary, follows the F1 rule, and sits near the
+    training-split F1 cut-off that was validated on the hold-out."""
+    art = joblib.load(OUT / "final_model.joblib")
+    summary = json.load(open(OUT / "final_summary.json"))["submission"]
+    thr = pd.read_csv(OUT / "holdout_threshold_metrics.csv", index_col=0)
+    sub = pd.read_csv(OUT / "predictions.csv")
+    assert "F1-optimal" in art["cutoff_rule"] and summary["cutoff_rule"] == art["cutoff_rule"]
+    assert summary["cutoff"] == pytest.approx(art["cutoff"], abs=1e-6)
+    assert summary["n_predicted_1"] == sub.TARGET.sum() and summary["n_eval"] == len(sub)
+    assert 0.05 < art["cutoff"] < 0.5, "a 0.5 default cut-off would flag almost nobody at an 8% base rate"
+    assert abs(art["cutoff"] - thr.loc["F1-optimal (train)", "PD_threshold"]) < 0.05
+    assert abs(summary["dev_oof_at_cutoff"]["declined"] - sub.TARGET.mean()) < 0.03, \
+        "eval flag rate should match the dev OOF flag rate at the same cut-off"
+    lo, hi = summary["cutoff_bootstrap_90"]
+    assert lo <= art["cutoff"] <= hi, "submitted cut-off outside its own bootstrap range"
+
+
+def test_submitted_cutoff_generalises_to_holdout():
+    """The 0/1 labels must be useful out of sample: hold-out F1 at the submitted cut-off close to
+    the dev OOF F1, well above the 0.5-default F1, and precision well above the 8% base rate."""
+    s = json.load(open(OUT / "final_summary.json"))["submission"]
+    ho, oof = s["holdout_at_cutoff"], s["dev_oof_at_cutoff"]
+    thr = pd.read_csv(OUT / "holdout_threshold_metrics.csv", index_col=0)
+    assert abs(ho["F1"] - oof["F1"]) < 0.04, "F1 at the cut-off does not generalise"
+    assert ho["F1"] > 5 * thr.loc["0.50 (default)", "F1"]
+    assert ho["precision"] > 2.5 * 0.0807 and ho["recall"] > 0.35
+    assert abs(ho["declined"] - oof["declined"]) < 0.03
 
 
 def test_cached_features_match_fresh_build(dev_features, eval_features):
@@ -42,7 +88,7 @@ def test_cached_features_match_fresh_build(dev_features, eval_features):
 
 
 def test_submission_reproducible_from_raw_data_and_saved_model(eval_features, dev_features):
-    """Rebuild eval features from the raw CSVs, score with the saved model, compare to the file."""
+    """Rebuild eval features from the raw CSVs, score with the saved model and cut-off, compare to both files."""
     art = joblib.load(OUT / "final_model.joblib")
     train_cols = [c for c in dev_features.columns if c not in ("TARGET", "CODE_GENDER")]
     assert set(art["features"]) <= set(train_cols)
@@ -51,8 +97,10 @@ def test_submission_reproducible_from_raw_data_and_saved_model(eval_features, de
               for k, w in art["recipe"].items())
     lp = np.log(np.clip(raw, 1e-6, 1 - 1e-6) / (1 - np.clip(raw, 1e-6, 1 - 1e-6)))
     p = art["calibrator"].predict_proba(lp.reshape(-1, 1))[:, 1]
+    proba = pd.read_csv(OUT / "predictions_proba.csv").set_index("SK_ID_CURR").loc[X.index]
+    assert np.allclose(p, proba.PD.values, atol=1e-9)
     sub = pd.read_csv(OUT / "predictions.csv").set_index("SK_ID_CURR").loc[X.index]
-    assert np.allclose(p, sub.TARGET.values, atol=1e-9)
+    assert ((p >= art["cutoff"]).astype(int) == sub.TARGET.values).all()
 
 
 def test_saved_model_excludes_protected_attribute_and_ids():

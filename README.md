@@ -1,6 +1,6 @@
 # Asteria Credit-Default Prototype
 
-Prototype probability-of-default (PD) model. It predicts `TARGET` (payment difficulties on a new loan) for 3,000 new applicants, using the application form plus six tables of past loans and credit-bureau history.
+Prototype probability-of-default (PD) model. It predicts `TARGET` (1 = payment difficulties on a new loan, 0 = otherwise) for 3,000 new applicants, using the application form plus six tables of past loans and credit-bureau history.
 
 **Documentation:** [Model card](MODEL_CARD.md) (intended use, performance with confidence intervals, fairness, limitations, monitoring) · [Licence](LICENSE) (MIT; the course dataset isn't included or covered)
 
@@ -23,7 +23,8 @@ asteria-credit-risk/
 │   ├── dev_features.parquet    cached feature matrix, 27,000 labelled applicants
 │   └── eval_features.parquet   cached feature matrix, 3,000 applicants to score
 └── outputs/
-    ├── predictions.csv               ← submission (SK_ID_CURR, TARGET = calibrated PD)
+    ├── predictions.csv               ← submission (SK_ID_CURR, TARGET = predicted class 1/0, cut-off PD ≥ 0.148)
+    ├── predictions_proba.csv         ← supporting file: calibrated PD per applicant (not the submission)
     ├── model_comparison_cv.csv, holdout_metrics.csv, holdout_decile_table.csv, holdout_segments.csv
     ├── search_*.csv                  full hyper-parameter search logs
     ├── selected_features.txt, final_summary.json, final_model.joblib
@@ -53,7 +54,7 @@ cd notebooks
 jupyter nbconvert --to notebook --execute --inplace 01_eda.ipynb 02_feature_engineering.ipynb 03_modelling.ipynb 04_bias_and_improvements.ipynb
 cd ..
 python tests/independent_fbeta_check.py   # independent F1/F2 reference for the tests (~1 min)
-python -m pytest tests -q                 # full test suite: 133 tests (~50 s)
+python -m pytest tests -q                 # full test suite: 136 tests (~50 s)
 ```
 **Why this order:** 02 builds the feature cache. 03 trains, evaluates and scores using the **fixed production configuration** in `src/config.py`. 04 runs the bias audit and improvement experiments against 03's results and *reports* them. It doesn't feed back into 03: a from-scratch run showed that feeding ±0.001-sized verdicts back made the pipeline circular and path-dependent. The whole sequence takes about 30 minutes, mostly random search. Results are deterministic (fixed seeds), and this exact sequence was verified from an empty `outputs/` folder.
 
@@ -103,6 +104,7 @@ Boosters use the performance-core count for threads (override with `ASTERIA_N_JO
 - Probability blend, with weights chosen on out-of-fold predictions.
 - Platt calibration (monotone, so AUC is unchanged).
 - Refit on all 27,000 rows and score the 3,000 eval applicants.
+- Convert the calibrated PD to the predicted class (1/0) with the F1-optimal cut-off, chosen on out-of-fold predictions.
 
 **8. Responsible-AI.** `CODE_GENDER` is excluded by policy, and the AUC cost of that is measured. Hold-out AUC and calibration are reported by gender, age, income type, contract type and thin-file status.
 
@@ -110,9 +112,9 @@ Boosters use the performance-core count for threads (override with `ASTERIA_N_JO
 
 ```bash
 python tests/independent_fbeta_check.py   # after notebook 03: rebuilds the independent F1/F2 reference (~1 min)
-python -m pytest tests -q                # 133 tests, ~50 s
+python -m pytest tests -q                # 136 tests, ~50 s
 ```
-Data-level and feature tests run on **both the development and the evaluation datasets**, and dev-vs-eval consistency is tested directly (adversarial validation, score PSI, missingness and unseen categories). The tests cover the raw-data contract, a unit test per cleaning rule, oracle tests (features recomputed independently from raw data for 300 applicants), leakage (target-permutation invariance, row independence, shuffled-label AUC ≈ 0.5, train-only selection), modelling utilities, the improvement-round components (recency features, cross-fitted target encoding, seed bagging, decision rule), threshold metrics (F1/F2 helpers checked against sklearn, train-only cut-off selection, cross-check against an independent calculation), and end-to-end artefacts (notebooks error-free, submission format, and **predictions reproduced from raw CSVs + saved model**).
+Data-level and feature tests run on **both the development and the evaluation datasets**, and dev-vs-eval consistency is tested directly (adversarial validation, score PSI, missingness and unseen categories). The tests cover the raw-data contract, a unit test per cleaning rule, oracle tests (features recomputed independently from raw data for 300 applicants), leakage (target-permutation invariance, row independence, shuffled-label AUC ≈ 0.5, train-only selection), modelling utilities, the improvement-round components (recency features, cross-fitted target encoding, seed bagging, decision rule), threshold metrics (F1/F2 helpers checked against sklearn, train-only cut-off selection, cross-check against an independent calculation), and end-to-end artefacts (notebooks error-free, submission format as the brief specifies (binary 0/1 `TARGET`, exact header, template order), cut-off recorded, stable and validated on the hold-out, and **predictions reproduced from raw CSVs + saved model + cut-off**).
 
 ## Results
 
@@ -154,7 +156,7 @@ Data-level and feature tests run on **both the development and the evaluation da
    * Male risk is slightly **under-predicted** (hold-out: 9.1% predicted vs 9.8% actual). This is a side-effect of not using gender, and can't be corrected without using it. It's documented for monitoring.
    * At a decline-riskiest-10% policy, men are declined more often (13.2% vs 8.3%), in line with their higher default rate (10.8% vs 6.7%). Exact parity on both calibration and error rates is mathematically impossible when base rates differ.
    * Age-derived features add **no reliable value**: removing them changed AUC by −0.0012, −0.0009 and +0.0015 across three runs. A lender could drop them at no measurable cost; they're kept here pending a policy decision.
-9. **Tested.** 133 automated tests (`tests/`) cover, for both the development and the evaluation datasets, the data contract, every cleaning rule, independent recomputation of features from the raw data, leakage, dev-vs-eval drift, the improvement-round components, the F1/F2 threshold metrics, and exact reproduction of the submission from the raw CSVs.
+9. **Tested.** 136 automated tests (`tests/`) cover, for both the development and the evaluation datasets, the data contract, every cleaning rule, independent recomputation of features from the raw data, leakage, dev-vs-eval drift, the improvement-round components, the F1/F2 threshold metrics, the binary submission format and cut-off, and exact reproduction of the submission from the raw CSVs.
 
 **Limitations and next steps**
 * With 27k rows and 2,180 defaults, each AUC estimate has an uncertainty of about ±0.01, so the differences between the top models aren't significant.
@@ -164,4 +166,12 @@ Data-level and feature tests run on **both the development and the evaluation da
 * Next steps worth trying: new data sources (rejected applicants, internal bureau), monotone constraints for regulatory explainability, and a WoE scorecard version of the logistic regression.
 
 
-**Submission:** `outputs/predictions.csv`: 3,000 rows in template order, `TARGET` = calibrated probability of default.
+**Submission (`outputs/predictions.csv`).** As the brief requires, `TARGET` is the **predicted class: 1 = repayment difficulty, 0 = otherwise**, for the 3,000 evaluation applicants in template order (two columns, header, no index). The class comes from the calibrated PD with a cut-off of **PD ≥ 0.148**, chosen by the F1-optimal rule on the final model's out-of-fold predictions (all 27,000 rows; hold-out and evaluation labels not used). The model's role is to flag applications for further review in a resource-efficient way, and F1 weighs reviewers' time on genuine risks (precision) equally against defaulters caught (recall). The F1 curve is flat near its peak (F1 changes by less than 0.01 between PD 0.13 and 0.18; bootstrap 90% range of the cut-off 0.133–0.170), so the cut-off is a sensible operating point rather than a precise optimum.
+
+| Submitted labels | Flagged (TARGET = 1) | Accuracy | Precision | Recall | F1 | F2 |
+|---|---|---|---|---|---|---|
+| Evaluation set (3,000) | 455 (15.2%) | n/a | n/a | n/a | n/a | n/a |
+| Dev out-of-fold (27,000) | 15.4% | n/a | 25.6% | 48.8% | 0.336 | 0.413 |
+| Hold-out (5,400), expected quality | 15.1% | 84.6% | 25.6% | 47.7% | 0.333 | 0.407 |
+
+Flagged applicants default at about 3× the base rate, and about half of all defaulters are flagged. About three in four flagged applicants would still repay, which is why the label is meant for referral to review, not automatic decline. The calibrated probabilities are kept in `outputs/predictions_proba.csv` (`SK_ID_CURR`, `PD`) for ranking, pricing and other cut-offs.
