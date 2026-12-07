@@ -54,7 +54,7 @@ cd notebooks
 jupyter nbconvert --to notebook --execute --inplace 01_eda.ipynb 02_feature_engineering.ipynb 03_modelling.ipynb 04_bias_and_improvements.ipynb
 cd ..
 python tests/independent_fbeta_check.py   # independent F1/F2 reference for the tests (~1 min)
-python -m pytest tests -q                 # full test suite: 136 tests (~50 s)
+python -m pytest tests -q                 # full test suite: 137 tests (~50 s)
 ```
 **Why this order:** 02 builds the feature cache. 03 trains, evaluates and scores using the **fixed production configuration** in `src/config.py`. 04 runs the bias audit and improvement experiments against 03's results and *reports* them. It doesn't feed back into 03: a from-scratch run showed that feeding ±0.001-sized verdicts back made the pipeline circular and path-dependent. The whole sequence takes about 30 minutes, mostly random search. Results are deterministic (fixed seeds), and this exact sequence was verified from an empty `outputs/` folder.
 
@@ -70,7 +70,7 @@ Boosters use the performance-core count for threads (override with `ASTERIA_N_JO
 - Future-dated and impossible (more than 20 years old) bureau dates: clipped or set to NaN.
 - Unpaid instalments: paid amount set to 0 plus an `UNPAID` flag, and counted as late.
 - Split payments (5.1% of instalments are paid in parts): summed per instalment before computing lateness and under-payment.
-- Duplicate previous applications (7,398 rows identical except the ID): removed.
+- Duplicate previous applications (rows identical in every column except the ID): 4,138 redundant rows removed, keeping one row per group (3,260 groups covering 7,398 rows; 84% are cancelled, zero-amount applications).
 - Open-ended bureau end dates (more than 50 years ahead): flagged, then NaN. Zero-term loans: implied interest NaN. POS progress bounded to [0, 1].
 - Constant columns and duplicate `_MODE`/`_MEDI` building statistics: dropped.
 - IDs are never used as features (dev and eval use different ID ranges).
@@ -112,7 +112,7 @@ Boosters use the performance-core count for threads (override with `ASTERIA_N_JO
 
 ```bash
 python tests/independent_fbeta_check.py   # after notebook 03: rebuilds the independent F1/F2 reference (~1 min)
-python -m pytest tests -q                # 136 tests, ~50 s
+python -m pytest tests -q                # 137 tests, ~50 s
 ```
 Data-level and feature tests run on **both the development and the evaluation datasets**, and dev-vs-eval consistency is tested directly (adversarial validation, score PSI, missingness and unseen categories). The tests cover the raw-data contract, a unit test per cleaning rule, oracle tests (features recomputed independently from raw data for 300 applicants), leakage (target-permutation invariance, row independence, shuffled-label AUC ≈ 0.5, train-only selection), modelling utilities, the improvement-round components (recency features, cross-fitted target encoding, seed bagging, decision rule), threshold metrics (F1/F2 helpers checked against sklearn, train-only cut-off selection, cross-check against an independent calculation), and end-to-end artefacts (notebooks error-free, submission format as the brief specifies (binary 0/1 `TARGET`, exact header, template order), cut-off recorded, stable and validated on the hold-out, and **predictions reproduced from raw CSVs + saved model + cut-off**).
 
@@ -134,7 +134,7 @@ Data-level and feature tests run on **both the development and the evaluation da
 **Key findings**
 1. **Feature engineering mattered more than the choice of algorithm.** The child-table aggregates and ratios lifted AUC from 0.742 (raw application data) to 0.771 (notebook 02). The five tuned algorithms are within about 0.015 AUC of each other.
 2. **Feature selection** reduced 406 features to **150** and improved CV AUC from 0.765 to 0.772. The candidate feature sets are within about 0.003 of each other, so the exact set chosen is somewhat noisy; that's normal for permutation-based selection.
-3. **Improvement and cleaning experiments (notebook 04), and a reproducibility lesson.** Recency features, target encoding, seed bagging, previous-application de-duplication and more tuning were each tested with paired-fold CV. **None gives a reliable gain:** the effects are about ±0.001, and a from-scratch (clean-room) run showed several verdicts *flip sign* when the baseline shifts slightly. Notebook 04 therefore reports experiments but no longer feeds back into this notebook; that feedback had made the pipeline circular and path-dependent. The production configuration is fixed in `src/config.py` and justified by mechanism or correctness: early-stopping patience 300 (a safeguard against the unstable early stops seen in XGBoost), de-duplication of 7,398 duplicate previous applications (data correctness; performance-neutral), and no recency features, target encoding, seed bagging or extra tuning (no consistent gain; the search landscape is flat). With this design, a from-scratch run reproduces the submission **byte for byte**. **The pipeline is at the information limit of this data;** further gains would need new data.
+3. **Improvement and cleaning experiments (notebook 04), and a reproducibility lesson.** Recency features, target encoding, seed bagging, previous-application de-duplication and more tuning were each tested with paired-fold CV. **None gives a reliable gain:** the effects are about ±0.001, and a from-scratch (clean-room) run showed several verdicts *flip sign* when the baseline shifts slightly. Notebook 04 therefore reports experiments but no longer feeds back into this notebook; that feedback had made the pipeline circular and path-dependent. The production configuration is fixed in `src/config.py` and justified by mechanism or correctness: early-stopping patience 300 (a safeguard against the unstable early stops seen in XGBoost), de-duplication of previous applications, removing 4,138 redundant rows (data correctness; performance-neutral), and no recency features, target encoding, seed bagging or extra tuning (no consistent gain; the search landscape is flat). With this design, a from-scratch run reproduces the submission **byte for byte**. **The pipeline is at the information limit of this data;** further gains would need new data.
 4. **The blend was chosen on OOF predictions, never on the hold-out.** Paired bootstrap on the hold-out: the blend is **statistically tied** with XGBoost (AUC difference −0.0007, CI −0.004 to +0.003), LightGBM and HistGB, and **significantly better** than logistic regression (+0.013, CI +0.006 to +0.020) and random forest (+0.012, CI +0.002 to +0.021). The blend has the best calibration (Brier 0.0661) and PR-AUC.
 5. **Calibration is good.** Mean predicted PD matches the observed 8.1% default rate. The scores can be used directly as probabilities.
 6. **Business value.** Declining the riskiest 10% of applicants catches 38% of defaults (lift 3.85× in the top decile) and cuts the default rate among approved applicants from 8.1% to 5.5%. 7.5% of good customers would be declined. The top 30% band captures 70% of defaults.
@@ -156,7 +156,7 @@ Data-level and feature tests run on **both the development and the evaluation da
    * Male risk is slightly **under-predicted** (hold-out: 9.1% predicted vs 9.8% actual). This is a side-effect of not using gender, and can't be corrected without using it. It's documented for monitoring.
    * At a decline-riskiest-10% policy, men are declined more often (13.2% vs 8.3%), in line with their higher default rate (10.8% vs 6.7%). Exact parity on both calibration and error rates is mathematically impossible when base rates differ.
    * Age-derived features add **no reliable value**: removing them changed AUC by −0.0012, −0.0009 and +0.0015 across three runs. A lender could drop them at no measurable cost; they're kept here pending a policy decision.
-9. **Tested.** 136 automated tests (`tests/`) cover, for both the development and the evaluation datasets, the data contract, every cleaning rule, independent recomputation of features from the raw data, leakage, dev-vs-eval drift, the improvement-round components, the F1/F2 threshold metrics, the binary submission format and cut-off, and exact reproduction of the submission from the raw CSVs.
+9. **Tested.** 137 automated tests (`tests/`) cover, for both the development and the evaluation datasets, the data contract, every cleaning rule, independent recomputation of features from the raw data, leakage, dev-vs-eval drift, the improvement-round components, the F1/F2 threshold metrics, the binary submission format and cut-off, and exact reproduction of the submission from the raw CSVs.
 
 **Limitations and next steps**
 * With 27k rows and 2,180 defaults, each AUC estimate has an uncertainty of about ±0.01, so the differences between the top models aren't significant.

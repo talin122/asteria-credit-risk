@@ -93,6 +93,17 @@ def test_duplicate_previous_applications_removed():
     assert len(F.clean_previous(pd.concat([a, other_client]))) == 2
 
 
+def test_duplicate_counts_match_documentation(raw_dev, raw_eval):
+    """README / notebooks quote these counts: 4,138 dev rows removed (7,398 rows in 3,260 groups), 455 eval."""
+    for raw, removed, in_groups, groups in [(raw_dev, 4138, 7398, 3260), (raw_eval, 455, 824, 369)]:
+        p = raw["prev"]
+        key = [c for c in p.columns if c != "SK_ID_PREV"]
+        assert len(p) - len(F.clean_previous(p)) == removed
+        dup_all = p[p.duplicated(subset=key, keep=False)]
+        assert len(dup_all) == in_groups
+        assert dup_all.groupby(key, dropna=False).ngroups == groups == in_groups - removed
+
+
 def test_implied_interest_undefined_for_zero_term_loans():
     """CNT_PAYMENT = 0 (revolving / not-yet-scheduled) must not produce a bogus -100% interest."""
     p = _prev(AMT_APPLICATION=1000.0, AMT_CREDIT=1000.0, AMT_GOODS_PRICE=1000.0,

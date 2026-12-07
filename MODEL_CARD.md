@@ -8,7 +8,7 @@
 | **Inputs** | 150 features per applicant, selected from 407 engineered features (application form, previous loans, POS/cash and credit-card balances, instalment payments, credit-bureau history) |
 | **Output** | `TARGET` ∈ {0, 1}: predicted class, 1 = payment difficulties (late by more than X days on at least one of the first Y instalments), set by PD ≥ 0.148 (F1-optimal on out-of-fold predictions). The calibrated PD is also provided (`predictions_proba.csv`) |
 | **Status** | **Prototype** for coursework. Not validated for production lending decisions |
-| **Code** | `src/` (cleaning, features, modelling), `notebooks/` (analysis), `tests/` (136 tests) |
+| **Code** | `src/` (cleaning, features, modelling), `notebooks/` (analysis), `tests/` (137 tests) |
 
 ## Intended use
 - **Intended:** ranking and scoring new loan applicants by default risk, to support (not replace) a human credit decision; risk-based pricing or limit-setting using the calibrated PD.
@@ -68,4 +68,4 @@ Accuracy is not a meaningful headline metric: approving everyone is 91.9% accura
 - Re-check the decline policy against realised losses.
 
 ## Reproducibility
-Deterministic (fixed seeds, pinned package versions). A from-scratch run (empty `outputs/`) reproduces `outputs/predictions.csv` byte for byte, and all 136 tests pass. See the README for run instructions.
+Deterministic (fixed seeds, pinned package versions). A from-scratch run (empty `outputs/`) reproduces `outputs/predictions.csv` byte for byte, and all 137 tests pass. See the README for run instructions.

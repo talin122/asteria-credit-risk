@@ -292,10 +292,11 @@ _PREV_DAYS = ["DAYS_FIRST_DRAWING", "DAYS_FIRST_DUE", "DAYS_LAST_DUE_1ST_VERSION
 def clean_previous(p: pd.DataFrame, dedup: bool = True) -> pd.DataFrame:
     """Clean previous applications.
 
-    ``dedup``: drop rows identical to another row in *every* column except the record ID
-    (7,398 dev rows, ~80% cancelled zero-amount applications). The data dictionary notes that
-    duplicate applications can arise from "error in our system"; they inflate counts and
-    shares. Adopted after a paired CV test (notebook 04, C1).
+    ``dedup``: drop rows identical to another row in *every* column except the record ID, keeping
+    the first of each group. Dev data: 7,398 rows in 3,260 groups, so 4,138 redundant rows are
+    removed (84% cancelled, zero-amount applications); eval data: 455 removed. The data dictionary
+    notes that duplicate applications can arise from "error in our system"; they inflate counts
+    and shares. Kept for data correctness: the paired CV test (notebook 04, C1) is performance-neutral.
     """
     p = p.copy()
     if dedup:
