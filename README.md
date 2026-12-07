@@ -26,6 +26,8 @@ asteria-credit-risk/
     ├── predictions.csv               ← submission (SK_ID_CURR, TARGET = predicted class 1/0, cut-off PD ≥ 0.148)
     ├── predictions_proba.csv         ← supporting file: calibrated PD per applicant (not the submission)
     ├── model_comparison_cv.csv, holdout_metrics.csv, holdout_decile_table.csv, holdout_segments.csv
+    ├── holdout_threshold_metrics.csv, holdout_fbeta_metrics.csv, holdout_bootstrap_ci.csv
+    ├── experiment_decisions.csv, experiment_results.json   (notebook 04, report only)
     ├── search_*.csv                  full hyper-parameter search logs
     ├── selected_features.txt, final_summary.json, final_model.joblib
     └── figures/                      all plots
@@ -56,7 +58,7 @@ cd ..
 python tests/independent_fbeta_check.py   # independent F1/F2 reference for the tests (~1 min)
 python -m pytest tests -q                 # full test suite: 137 tests (~50 s)
 ```
-**Why this order:** 02 builds the feature cache. 03 trains, evaluates and scores using the **fixed production configuration** in `src/config.py`. 04 runs the bias audit and improvement experiments against 03's results and *reports* them. It doesn't feed back into 03: a from-scratch run showed that feeding ±0.001-sized verdicts back made the pipeline circular and path-dependent. The whole sequence takes about 30 minutes, mostly random search. Results are deterministic (fixed seeds), and this exact sequence was verified from an empty `outputs/` folder.
+**Why this order:** 02 builds the feature cache. 03 trains, evaluates and scores using the **fixed production configuration** in `src/config.py`. 04 runs the bias audit and improvement experiments against 03's results and *reports* them. It doesn't feed back into 03: a from-scratch run showed that feeding ±0.001-sized verdicts back made the pipeline circular and path-dependent. The whole sequence takes about 30 minutes, mostly random search. Results are deterministic (fixed seeds): a from-scratch run from an empty `outputs/` folder reproduced the predictions byte for byte, and later re-runs of notebook 03 after the switch to 0/1 labels reproduced `predictions.csv` exactly.
 
 Boosters use the performance-core count for threads (override with `ASTERIA_N_JOBS`). `QUICK=1` runs notebook 03 with one search iteration per model as a 3-minute smoke test. In VS Code or Jupyter, select the kernel of the environment you installed `requirements.txt` into.
 
@@ -65,8 +67,8 @@ Boosters use the performance-core count for threads (override with `ASTERIA_N_JO
 **1. Framing.** Binary PD classification with an 8.07% default rate (11.4 : 1). Models are selected on ROC-AUC (also reported as Gini and KS), with PR-AUC as a secondary metric and Brier score for calibration. Accuracy isn't used.
 
 **2. Cleaning (fixed rules, no leakage).**
-- `DAYS_EMPLOYED = 365243` (all 4,959 pensioners): kept as a flag, then set to NaN.
-- `365243` placeholders in previous-application dates, `XNA`/`XAP` codes, `SELLERPLACE_AREA = -1` and zero amounts on refused applications: set to NaN.
+- `DAYS_EMPLOYED = 365243` (4,959 applicants, all but one of them pensioners): kept as a flag, then set to NaN.
+- `365243` placeholders in previous-application dates, `XNA`/`XAP` codes, `SELLERPLACE_AREA = -1` and zero application/credit/goods amounts (mostly cancelled applications, where the amount is not applicable): set to NaN.
 - Future-dated and impossible (more than 20 years old) bureau dates: clipped or set to NaN.
 - Unpaid instalments: paid amount set to 0 plus an `UNPAID` flag, and counted as late.
 - Split payments (5.1% of instalments are paid in parts): summed per instalment before computing lateness and under-payment.
@@ -85,7 +87,8 @@ Boosters use the performance-core count for threads (override with `ASTERIA_N_JO
 - `HAS_<table>` thin-file flags.
 
 **4. Leakage control.**
-- Anything learned from data runs inside each CV fold: rare-category grouping, imputation, missing indicators, quantile scaling, encoders and feature selection.
+- Every learned preprocessing step runs inside each CV fold: rare-category grouping, imputation, missing indicators, quantile scaling and encoders.
+- Feature selection uses the training split only (never the hold-out). It is not nested inside the folds, so CV scores for the selected set are slightly optimistic; the hold-out gives the unbiased estimate.
 - 20% stratified hold-out kept aside, used once.
 - Adversarial validation (dev vs eval) AUC = 0.512, close to chance, so no material distribution shift.
 
@@ -97,7 +100,7 @@ Boosters use the performance-core count for threads (override with `ASTERIA_N_JO
 **6. Models.**
 - Logistic Regression (quantile-normal scaling, one-hot), Random Forest, HistGradientBoosting, **LightGBM**, **XGBoost**.
 - Random search with 5-fold stratified CV; early stopping on each validation fold for the boosters.
-- Class weighting is tuned, not assumed. No SMOTE.
+- Class weighting is tuned, not assumed (`class_weight` for LR and RF, `scale_pos_weight` for LightGBM and XGBoost; HistGB unweighted). No SMOTE or resampling.
 
 **7. Final recipe.**
 - Each model is a 5-fold bag.
@@ -129,17 +132,17 @@ Data-level and feature tests run on **both the development and the evaluation da
 | XGBoost | **0.776** | **0.779** | 0.0698 |
 | **Final blend (0.4 LR + 0.3 XGB + 0.2 HGB + 0.1 LGBM), calibrated** | 0.779 (OOF) | **0.778** | **0.0661** |
 
-*Hold-out usage:* this is the hold-out's **third** use. The first was the original pipeline (0.777) and the second came after the improvement round (0.776). Every change between them was decided on training-split CV only (notebook 04), so read this as a confirmation. The +0.002 since the previous run is inside the ±0.009 hold-out noise.
+*Hold-out usage:* the hold-out has scored three model versions: the original pipeline (0.777), the version after the improvement round (0.776) and this one (0.778). Every change between them was decided on training-split CV only (notebook 04), so read this as a confirmation; the differences are well inside the hold-out's 95% CI (about ±0.02). The later switch to 0/1 labels re-ran the same model (identical AUC); the hold-out was used to report F1 at the submitted cut-off, not to choose it.
 
 **Key findings**
 1. **Feature engineering mattered more than the choice of algorithm.** The child-table aggregates and ratios lifted AUC from 0.742 (raw application data) to 0.771 (notebook 02). The five tuned algorithms are within about 0.015 AUC of each other.
-2. **Feature selection** reduced 406 features to **150** and improved CV AUC from 0.765 to 0.772. The candidate feature sets are within about 0.003 of each other, so the exact set chosen is somewhat noisy; that's normal for permutation-based selection.
+2. **Feature selection** reduced 406 features to **150** and improved CV AUC from 0.765 to 0.772. The permutation-selected candidates (100, 147 and 150 features) are within about 0.003 of each other, so the exact set chosen is somewhat noisy; that's normal for permutation-based selection.
 3. **Improvement and cleaning experiments (notebook 04), and a reproducibility lesson.** Recency features, target encoding, seed bagging, previous-application de-duplication and more tuning were each tested with paired-fold CV. **None gives a reliable gain:** the effects are about ±0.001, and a from-scratch (clean-room) run showed several verdicts *flip sign* when the baseline shifts slightly. Notebook 04 therefore reports experiments but no longer feeds back into this notebook; that feedback had made the pipeline circular and path-dependent. The production configuration is fixed in `src/config.py` and justified by mechanism or correctness: early-stopping patience 300 (a safeguard against the unstable early stops seen in XGBoost), de-duplication of previous applications, removing 4,138 redundant rows (data correctness; performance-neutral), and no recency features, target encoding, seed bagging or extra tuning (no consistent gain; the search landscape is flat). With this design, a from-scratch run reproduces the submission **byte for byte**. **The pipeline is at the information limit of this data;** further gains would need new data.
 4. **The blend was chosen on OOF predictions, never on the hold-out.** Paired bootstrap on the hold-out: the blend is **statistically tied** with XGBoost (AUC difference −0.0007, CI −0.004 to +0.003), LightGBM and HistGB, and **significantly better** than logistic regression (+0.013, CI +0.006 to +0.020) and random forest (+0.012, CI +0.002 to +0.021). The blend has the best calibration (Brier 0.0661) and PR-AUC.
 5. **Calibration is good.** Mean predicted PD matches the observed 8.1% default rate. The scores can be used directly as probabilities.
 6. **Business value.** Declining the riskiest 10% of applicants catches 38% of defaults (lift 3.85× in the top decile) and cuts the default rate among approved applicants from 8.1% to 5.5%. 7.5% of good customers would be declined. The top 30% band captures 70% of defaults.
 
-   **Threshold metrics (cut-offs chosen on training OOF, applied to the hold-out):**
+   **Threshold metrics (cut-offs chosen on training-split OOF, applied to the hold-out).** These validate the cut-off *rules*. For the submission, the F1 rule was re-applied to the final model's OOF predictions on all 27,000 rows, giving PD ≥ 0.148 (see *Submission* below).
 
    | Cut-off | Declined | Accuracy | Precision | Recall | **F1** | **F2** |
    |---|---|---|---|---|---|---|
@@ -152,14 +155,14 @@ Data-level and feature tests run on **both the development and the evaluation da
 7. **Drivers make domain sense.** The combined external credit scores dominate, followed by occupation and organisation type, loan-to-goods ratio, recent instalment lateness, bureau debt ratio and employment length.
 8. **Fairness (full audit in notebook 04).**
    * Excluding `CODE_GENDER` costs 0.0025 AUC. But gender can still be **predicted from the remaining features with AUC 0.89** (mainly through occupation, organisation type and car age), so excluding it is necessary but not sufficient. Fairness is therefore judged on outcomes.
-   * **Ranking quality is essentially equal across genders** on the 21,600-row training OOF (AUC F 0.776, M 0.771). The hold-out gap (F 0.765, M 0.789) is sampling noise from only about 1,900 men.
+   * **Ranking quality is essentially equal across genders** on the 21,600-row training OOF (AUC F 0.775, M 0.772). The hold-out gap (F 0.765, M 0.789) is sampling noise from only about 1,900 men.
    * Male risk is slightly **under-predicted** (hold-out: 9.1% predicted vs 9.8% actual). This is a side-effect of not using gender, and can't be corrected without using it. It's documented for monitoring.
-   * At a decline-riskiest-10% policy, men are declined more often (13.2% vs 8.3%), in line with their higher default rate (10.8% vs 6.7%). Exact parity on both calibration and error rates is mathematically impossible when base rates differ.
+   * At a decline-riskiest-10% policy (training OOF), men are declined more often (13.1% vs 8.4%), in line with their higher default rate (10.8% vs 6.7%). Exact parity on both calibration and error rates is mathematically impossible when base rates differ.
    * Age-derived features add **no reliable value**: removing them changed AUC by −0.0012, −0.0009 and +0.0015 across three runs. A lender could drop them at no measurable cost; they're kept here pending a policy decision.
 9. **Tested.** 137 automated tests (`tests/`) cover, for both the development and the evaluation datasets, the data contract, every cleaning rule, independent recomputation of features from the raw data, leakage, dev-vs-eval drift, the improvement-round components, the F1/F2 threshold metrics, the binary submission format and cut-off, and exact reproduction of the submission from the raw CSVs.
 
 **Limitations and next steps**
-* With 27k rows and 2,180 defaults, each AUC estimate has an uncertainty of about ±0.01, so the differences between the top models aren't significant.
+* With 27k rows and 2,180 defaults, each hold-out AUC estimate has a 95% uncertainty of about ±0.02 (CV fold-to-fold spread about ±0.009), so the differences between the top models aren't significant.
 * **Selection bias:** outcomes exist only for approved loans. Reject inference would need the lender's declined-applicant data.
 * **Temporal:** the split is random. Validate on a later cohort (out-of-time) and monitor PSI after deployment.
 * The external scores are third-party and opaque, and dominate the model. Monitor them, and ask the vendor for their methodology.

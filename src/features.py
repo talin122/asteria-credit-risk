@@ -304,7 +304,7 @@ def clean_previous(p: pd.DataFrame, dedup: bool = True) -> pd.DataFrame:
     for c in _PREV_DAYS:
         p.loc[p[c] == SENTINEL_DAYS, c] = np.nan
     p.loc[p["SELLERPLACE_AREA"] == -1, "SELLERPLACE_AREA"] = np.nan
-    # Zero amounts on refused/cancelled applications are "not applicable", not zero.
+    # Zero amounts (77% on cancelled applications) mean "not applicable", not a real zero.
     for c in ["AMT_APPLICATION", "AMT_CREDIT", "AMT_GOODS_PRICE"]:
         p.loc[p[c] == 0, c] = np.nan
     p = p.replace({"XNA": np.nan, "XAP": np.nan})

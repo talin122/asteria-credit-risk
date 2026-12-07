@@ -49,8 +49,8 @@ Accuracy is not a meaningful headline metric: approving everyone is 91.9% accura
 - `CODE_GENDER` is **excluded** from the model (a protected characteristic in consumer credit). Including it would add only about 0.002 AUC.
 - **Proxies remain:** gender can be predicted from the model's features with AUC 0.89 (occupation, organisation type, car age), so fairness is assessed on outcomes.
 - **Ranking:** essentially equal (training OOF AUC: women 0.775, men 0.772).
-- **Calibration:** good for women. Men's risk is slightly under-predicted (max decile error 0.033 vs 0.018). This can't be corrected without using gender, so it is documented for monitoring.
-- **Decisions:** at a decline-10% policy, men are declined more often (13.0% vs 8.4%), in line with their higher actual default rate (10.8% vs 6.7%).
+- **Calibration:** good for women. Men's risk is slightly under-predicted (max decile error 0.035 vs 0.021). This can't be corrected without using gender, so it is documented for monitoring.
+- **Decisions:** at a decline-10% policy, men are declined more often (13.1% vs 8.4%), in line with their higher actual default rate (10.8% vs 6.7%).
 - **Age:** age-derived features add no reliable value (−0.0012 / −0.0009 / +0.0015 AUC across runs). Removing them is a low-cost option and needs a policy decision.
 - Performance holds across segments (AUC 0.75–0.84 by contract type, income type, age band, bureau history and new vs repeat client).
 
