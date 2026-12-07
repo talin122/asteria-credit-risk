@@ -1,5 +1,6 @@
 """Step 5 – end-to-end: notebooks, saved model, submission file, reported numbers."""
 import json
+import sys
 
 import joblib
 import nbformat
@@ -13,7 +14,8 @@ from src import modelling as M
 OUT = C.OUTPUT_DIR
 
 
-@pytest.mark.parametrize("nb", ["01_eda", "02_feature_engineering", "03_modelling", "04_bias_and_improvements"])
+@pytest.mark.parametrize("nb", ["01_eda", "02_feature_engineering", "03_modelling", "04_bias_and_improvements",
+                                "asteria_full_pipeline"])
 def test_notebook_fully_executed_without_errors(nb):
     book = nbformat.read(ROOT / "notebooks" / f"{nb}.ipynb", 4)
     code = [c for c in book.cells if c.cell_type == "code"]
@@ -23,6 +25,23 @@ def test_notebook_fully_executed_without_errors(nb):
     counts = [c.execution_count for c in code]
     assert counts == sorted(counts), "cells executed out of order"
     assert not any("PLACEHOLDER" in c.source for c in book.cells)
+
+
+def test_full_pipeline_notebook_matches_the_four_notebooks():
+    """The single-notebook version must contain exactly the four notebooks' cells, in run order,
+    with a variable reset between parts. Fails if a notebook was edited without rebuilding
+    (python scripts/build_full_notebook.py)."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_full_notebook as B
+    full = nbformat.read(ROOT / "notebooks" / "asteria_full_pipeline.ipynb", 4)
+    parts = [nbformat.read(ROOT / "notebooks" / f, 4) for f, _ in B.PARTS]
+    assert B.source_code_cells(full) == [c.source for p in parts for c in p.cells if c.cell_type == "code"]
+    md_full = [c.source for c in full.cells if c.cell_type == "markdown"]
+    for p in parts:
+        md = [c.source for c in p.cells if c.cell_type == "markdown"]
+        assert all(m in md_full for m in md)
+    seps = [c for c in full.cells if B.RESET_TAG in c.metadata.get("tags", [])]
+    assert len(seps) == len(B.PARTS) - 1 and all("%reset -f" in c.source for c in seps)
 
 
 def test_submission_format():
