@@ -23,7 +23,7 @@ PARTS = [
 ]
 RESET_TAG = "part-separator"
 
-INTRO = """# Asteria Finance: credit-default prediction (full pipeline in one notebook)
+INTRO = """# Asteria Finance: credit-default prediction
 
 This notebook runs the whole project end to end, from the raw data to `outputs/predictions.csv`.
 
